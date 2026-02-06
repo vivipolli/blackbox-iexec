@@ -1,0 +1,6 @@
+node_modules
+.iexec
+wallet.json
+iexec-app.json
+*.log
+iapp.config.json

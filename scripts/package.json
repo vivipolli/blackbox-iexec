@@ -1,0 +1,22 @@
+{
+  "name": "blackbox-orchestration",
+  "version": "1.0.0",
+  "description": "Orchestration scripts for Blackbox",
+  "type": "module",
+  "scripts": {
+    "process-risk": "node processRiskCheck.js",
+    "run-risk-check": "node runRiskCheckForUser.js",
+    "publish-app-order": "node publishAppOrder.js",
+    "api": "node server.js"
+  },
+  "dependencies": {
+    "@iexec/dataprotector": "^2.0.0-beta.19",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.0",
+    "ethers": "^6.13.0",
+    "express": "^4.21.0",
+    "graphql": "^16.12.0",
+    "undici": "^7.20.0"
+  },
+  "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
+}
