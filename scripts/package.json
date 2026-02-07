@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Orchestration scripts for Blackbox",
   "type": "module",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "process-risk": "node processRiskCheck.js",
