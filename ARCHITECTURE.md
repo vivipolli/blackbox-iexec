@@ -1,14 +1,12 @@
 # Blackbox Architecture
 
-Comprehensive technical architecture documentation for the Blackbox MVP.
+Technical architecture for the Blackbox MVP: a confidential security oracle that lets DeFi protocols enforce withdrawal and access rules without exposing their security logic on-chain.
 
-## System Overview
+**Status:** Implementation complete.
 
-Blackbox is a confidential security oracle that leverages iExec's Trusted Execution Environment (TEE) to execute private risk assessment logic while maintaining verifiable on-chain enforcement.
+## Core Principle
 
-### Core Principle
-
-**Security rules stay private, only verified results go on-chain.**
+**Security rules stay private, only verified results go on-chain.** The **protocol** runs the risk check (protocol wallet and RLC); the **user** only requests transfer and signs one transaction.
 
 ## High-Level Architecture
 
@@ -59,6 +57,54 @@ Blackbox is a confidential security oracle that leverages iExec's Trusted Execut
 │  └─────────────────────────────┘    │
 └───────────────────────────────────────┘
 ```
+
+## Code Organization
+
+```
+├── contracts/                 # Solidity
+│   ├── contracts/
+│   │   ├── BlackboxGateway.sol
+│   │   └── MockProtocol.sol
+│   ├── scripts/deploy.ts
+│   ├── hardhat.config.ts
+│   └── package.json
+├── iexec-app/                 # TEE application
+│   ├── src/app.js
+│   ├── Dockerfile
+│   ├── iapp.config.json
+│   └── package.json
+├── scripts/                   # Orchestration
+│   ├── runRiskCheckForUser.js
+│   ├── server.js              # API (POST /api/risk-check)
+│   ├── bulkProcess.js
+│   ├── sdk/
+│   │   ├── blackbox-sdk.js
+│   │   ├── example.js
+│   │   └── README.md
+│   └── package.json
+├── iexec-react-starter/       # Frontend
+│   ├── src/
+│   │   ├── App.tsx
+│   │   ├── components/
+│   │   │   ├── DecisionPanel.tsx
+│   │   │   ├── WithdrawalPanel.tsx
+│   │   │   └── ...
+│   │   └── contracts/abi.ts
+│   └── package.json
+├── README.md
+├── QUICKSTART.md
+├── DEPLOYMENT.md
+└── ARCHITECTURE.md            # This file
+```
+
+## Technology Stack
+
+| Layer | Stack |
+|-------|--------|
+| Blockchain | Solidity 0.8.24, Hardhat, Arbitrum Sepolia |
+| Confidential computing | iExec, DataProtector SDK, iApp (Docker + SCONE TEE) |
+| Frontend | React, Vite, TypeScript, Privy, Tailwind, ethers v6 |
+| Backend / scripts | Node.js 20+, ES modules, dotenv |
 
 ## Component Details
 
@@ -205,68 +251,32 @@ function withdraw(uint256 amount) external {
 6. Return confirmation
 ```
 
-**Two Modes:**
-
-**Single Processing:**
-```javascript
-processRiskCheck(userAddress, protectedDataAddress)
-```
-
-**Bulk Processing:**
-```javascript
-processBulkRiskChecks(dataAddresses[], userAddresses[])
-```
+**Modes:**
+- **Single:** `runRiskCheckForUser.js` (or API `POST /api/risk-check`)
+- **Bulk:** `bulkProcess.js`
 
 ### 5. Frontend (React + Vite)
 
-**Purpose:** User interface for transfer (or withdrawal) requests and decision display. In the intended product flow, the frontend shows the transfer UI and reads the decision from the contract; it does **not** trigger protectData / grantAccess / processProtectedData with the user's wallet. The protocol backend runs the risk check.
+**Purpose:** User interface for transfer (or withdrawal) requests and decision display. Frontend reads the decision from the contract; the protocol backend runs the risk check.
 
 **Key Components:**
-
-**DecisionPanel:**
-- Fetch current decision from contract
-- Display score, decision, expiry
-- Real-time updates
-
-**WithdrawalPanel / Transfer:**
-- Deposit simulation (mock protocol)
-- Transfer/withdrawal request with risk enforcement
-- Balance management
-- User signs **one** transfer tx if allowed
-
-**RiskCheckPanel (demo mode):**
-- In the MVP, optional flow where user can create protected data, grant access, and trigger processing (for demo). In production, only the protocol/backend does this.
-
-**State Management:**
-```typescript
-- Wallet connection (Privy)
-- Contract instances (ethers)
-- Chain selection
-- (DataProtector in frontend only for demo mode)
-```
+- **DecisionPanel:** Fetches decision from contract, shows score/decision/expiry; can trigger risk-check API.
+- **WithdrawalPanel:** Deposit/transfer; locked until decision is valid; transfer gated by `canWithdraw`; user signs one tx if allowed.
 
 ### 6. SDK (Optional)
 
-**Purpose:** Simplified API for developers.
+**Purpose:** Simplified API for integration (`scripts/sdk`).
 
-**Core Class:**
 ```javascript
 class BlackboxSDK {
-  // High-level
   processFullRiskCheck(user, options)
-  
-  // Low-level
   createProtectedRiskData(user, context)
   grantAccessToApp(data, user, options)
   processRiskAssessment(data, options)
   fetchTaskResult(taskId)
   updateContractDecision(user, riskData)
-  
-  // Query
   getDecision(user)
   canWithdraw(user, amount)
-  
-  // Bulk
   processBulkRiskChecks(datas[], users[], options)
 }
 ```
@@ -275,7 +285,7 @@ class BlackboxSDK {
 
 ### Complete Risk Check Flow
 
-Steps 1–5 are performed by the **protocol/backend** (not the end user). Step 6–7 are user-facing.
+Steps 1–5 are performed by the **protocol/backend**. Steps 6–8 are user-facing.
 
 ```
 Protocol/Backend
@@ -321,211 +331,74 @@ User (Frontend)
 
 ## Security Model
 
-### Threat Model
+**Protected:** Risk logic, scoring thresholds, decision algorithms, raw input data (in TEE).
 
-**Protected:**
-- Risk assessment logic
-- Scoring thresholds
-- Decision algorithms
-- Raw input data
+**Public:** Contract code, Gateway interface, decision outcomes, expiry times.
 
-**Public:**
-- Contract code
-- Gateway interface
-- Decision outcomes
-- Expiry times
+**Trust:** TEE hardware, iExec protocol, Ethereum/Arbitrum consensus, oracle wallet.
 
-**Trust Assumptions:**
-- TEE hardware (Intel SGX / AMD SEV)
-- iExec protocol
-- Ethereum / Arbitrum consensus
-- Oracle wallet (controlled by deployer)
+**Attack Vectors & Mitigations:**
+- **Logic discovery:** Logic in TEE → only decisions on-chain.
+- **Replay:** Decisions expire after 24h.
+- **Oracle compromise:** Event logs for audit; multisig (future).
+- **Front-running:** Decisions pre-computed, not reactive.
+- **Data leakage:** TEE isolation, encrypted storage.
 
-### Attack Vectors & Mitigations
+## Scalability
 
-**1. Logic Discovery**
-- ❌ Attack: Analyze contract to reverse-engineer rules
-- ✅ Mitigation: Logic stays in TEE, only decisions on-chain
+**MVP:** One user per task; oracle updates contract per decision; synchronous.
 
-**2. Replay Attacks**
-- ❌ Attack: Reuse old risk checks
-- ✅ Mitigation: Decisions expire after 24h
+**Optimizations:** Bulk processing (one task for many users); batch `updateDecision`; off-chain decision cache; parallel workers.
 
-**3. Oracle Compromise**
-- ❌ Attack: Malicious oracle updates decisions
-- ✅ Mitigation: Multisig oracle (future), event logs for audit
+**Gas:** Gateway deploy ~1.2M; MockProtocol ~800K. updateDecision ~50K; getDecision (view) ~10K; withdraw with check ~80K. Batch updates save ~20%.
 
-**4. Front-running**
-- ❌ Attack: Monitor transactions and act before confirmation
-- ✅ Mitigation: Decisions pre-computed, not reactive
+## Monitoring
 
-**5. Data Leakage**
-- ❌ Attack: Extract protected data during processing
-- ✅ Mitigation: TEE isolation, encrypted storage
-
-## Scalability Considerations
-
-### Current Limitations (MVP)
-- One user processed per task
-- Oracle must update contract individually
-- No caching of decisions
-- Synchronous processing
-
-### Optimization Strategies
-
-**1. Bulk Processing**
-```
-Before: N tasks for N users
-After:  1 task for up to 100 users
-Improvement: 100x throughput
-```
-
-**2. Batch Contract Updates**
-```solidity
-function batchUpdateDecisions(
-    address[] users,
-    uint8[] scores,
-    Decision[] decisions,
-    uint256[] maxAlloweds
-)
-```
-
-**3. Decision Caching**
-- Store decisions off-chain
-- Only update contract on changes
-- Periodic refresh for expired decisions
-
-**4. Parallel Processing**
-- Multiple orchestration workers
-- Task queue management
-- Load balancing
-
-## Gas Optimization
-
-**Contract Deployment:**
-- Gateway: ~1.2M gas
-- MockProtocol: ~800K gas
-
-**Operations:**
-- updateDecision: ~50K gas
-- getDecision: ~10K gas (view)
-- withdraw (with check): ~80K gas
-
-**Bulk Updates:**
-- 10 decisions: ~400K gas (40K per decision)
-- Batching saves ~20% gas
-
-## Monitoring & Observability
-
-### Events
-
-**Gateway Events:**
-```solidity
-event RiskCheckRequested(address indexed user, uint256 timestamp);
-event RiskDecisionUpdated(address indexed user, uint8 score, Decision decision, uint256 expiry, uint256 maxAllowed);
-```
-
-**Monitoring Points:**
-- Task submission rate
-- Task completion rate
-- Average processing time
-- Gas costs per operation
-- Decision distribution (ALLOW/LIMIT/BLOCK)
-- Expiry and refresh rates
-
-### Health Checks
-
-```javascript
-// System health
-- iExec workerpool status
-- Oracle wallet balance (ETH & RLC)
-- Contract state (valid oracle, correct addresses)
-- Protected data accessibility
-- Task success rate
-
-// Business metrics
-- Active users with decisions
-- Average risk score
-- Enforcement actions (blocks, limits)
-- Decision lifetime before expiry
-```
+**Gateway events:** `RiskCheckRequested`, `RiskDecisionUpdated`. Monitor: task submission/completion, processing time, gas, decision distribution, expiry/refresh.
 
 ## Future Enhancements
 
-**Short-term:**
-1. Multi-signature oracle
-2. Batch contract updates
-3. Frontend decision caching
-4. Webhook notifications
-5. Better error messages
-
-**Medium-term:**
-1. Machine learning risk models
-2. Historical risk tracking
-3. Configurable thresholds
-4. Multiple risk contexts
-5. Admin dashboard
-
-**Long-term:**
-1. Multi-chain deployment
-2. Decentralized oracle network
-3. On-chain governance
-4. Advanced cryptographic proofs
-5. Risk marketplace
+Short-term: multisig oracle, batch contract updates, webhooks. Medium-term: ML risk models, configurable thresholds, admin dashboard. Long-term: multi-chain, decentralized oracle network, governance.
 
 ## Deployment Topology
 
 ```
-Production Environment (Arbitrum One)
-├── Smart Contracts
-│   ├── Gateway (upgradeable proxy)
-│   └── Protocols (many)
-├── iApp
-│   ├── Docker Hub
-│   └── iExec Registry
-├── Orchestration
-│   ├── API Server (Node.js)
-│   ├── Task Queue (Redis)
-│   └── Database (PostgreSQL)
-└── Frontend
-    ├── Static hosting (Vercel/Netlify)
-    └── CDN
+Production (Arbitrum One)
+├── Smart Contracts (Gateway, protocols)
+├── iApp (Docker Hub, iExec Registry)
+├── Orchestration (API, queue, DB)
+└── Frontend (static + CDN)
 
-Development/Testing (Arbitrum Sepolia)
-├── Same structure
-└── No high availability requirements
+Development (Arbitrum Sepolia)
+└── Same structure, no HA
 ```
 
-## Cost Analysis
+## Cost
 
-**Per Risk Check (Testnet):**
-- RLC cost: ~0 (subsidized workerpool)
-- Gas cost: ~0.001 ETH (~$2 at $2000/ETH)
-- Total: ~$2
+**Mainnet per check:** ~0.01 RLC + gas ≈ ~$0.21. **1000 checks/month:** ~$210; with bulk and caching ~$10–20/month. Testnet: faucet RLC and ETH.
 
-**Per Risk Check (Mainnet):**
-- RLC cost: ~0.01 RLC (~$0.01)
-- Gas cost: ~0.0001 ETH (~$0.20)
-- Total: ~$0.21
+## Configuration
 
-**Monthly (1000 checks):**
-- Testnet: Free (faucet tokens)
-- Mainnet: ~$210
+`.env.example` in `contracts/`, `scripts/`, `iexec-react-starter/`: private key, RPC, contract and iApp addresses, Privy App ID. Protocol wallet needs ETH (gas) and RLC (deposited in iExec for tasks).
 
-**Optimization:**
-- Bulk processing: 10x cost reduction
-- Caching: 50% fewer checks needed
-- Combined: ~$10/month for 1000 users
+## Demo Flow
+
+1. **Protocol:** Deploy contracts and iApp; fund protocol wallet (ETH + RLC in iExec); configure scripts and frontend `.env`.
+2. **User:** Connect wallet (Arbitrum Sepolia). Frontend requests risk check (API) or protocol runs `runRiskCheckForUser.js`. User sees decision when task completes and contract is updated.
+3. **Withdrawal:** Withdrawal panel unlocks when decision is valid. User deposits (mock) and signs one transfer if allowed; Gateway enforces.
+
+## Implementation Status
+
+| Component     | Status    |
+|--------------|-----------|
+| Contracts    | Complete  |
+| iApp         | Complete  |
+| Orchestration| Complete (single + bulk + API) |
+| Frontend     | Complete  |
+| SDK          | Complete  |
 
 ## References
 
 - [iExec Whitepaper](https://iex.ec/whitepaper/)
-- [TEE Security](https://en.wikipedia.org/wiki/Trusted_execution_environment)
 - [DataProtector Docs](https://docs.iex.ec/references/dataProtector/getting-started)
 - [Solidity Docs](https://docs.soliditylang.org/)
-
----
-
-**Document Version:** 1.0  
-**Last Updated:** 2024  
-**Status:** MVP Implementation Complete
