@@ -7,7 +7,7 @@ import { runRiskCheckForUser } from './runRiskCheckForUser.js';
 dotenv.config();
 
 const app = express();
-const PORT = process.env.API_PORT || 3001;
+const PORT = process.env.PORT || process.env.API_PORT || 3001;
 
 app.use(cors({ origin: true }));
 app.use(express.json());

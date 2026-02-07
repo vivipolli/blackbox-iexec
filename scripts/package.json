@@ -4,6 +4,7 @@
   "description": "Orchestration scripts for Blackbox",
   "type": "module",
   "scripts": {
+    "start": "node server.js",
     "process-risk": "node processRiskCheck.js",
     "run-risk-check": "node runRiskCheckForUser.js",
     "publish-app-order": "node publishAppOrder.js",

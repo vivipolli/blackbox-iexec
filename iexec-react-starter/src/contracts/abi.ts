@@ -16,14 +16,16 @@ export const MOCK_PROTOCOL_ABI = [
   "event Withdrawn(address indexed user, uint256 amount)"
 ] as const;
 
-export enum Decision {
-  ALLOW = 0,
-  LIMIT = 1,
-  BLOCK = 2
-}
+export const Decision = {
+  ALLOW: 0,
+  LIMIT: 1,
+  BLOCK: 2,
+} as const;
 
-export const DecisionLabels = {
+export type Decision = (typeof Decision)[keyof typeof Decision];
+
+export const DecisionLabels: Record<Decision, string> = {
   [Decision.ALLOW]: "ALLOW",
   [Decision.LIMIT]: "LIMIT",
-  [Decision.BLOCK]: "BLOCK"
-} as const;
+  [Decision.BLOCK]: "BLOCK",
+};

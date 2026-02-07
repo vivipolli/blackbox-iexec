@@ -1,3 +1,4 @@
+import type { PrivyClientConfig } from '@privy-io/react-auth';
 import { arbitrum, arbitrumSepolia } from 'viem/chains';
 
 export const bellecour = {
@@ -33,24 +34,19 @@ if (!projectId) {
 export const privyConfig = {
   appId: projectId || 'your-privy-app-id',
   config: {
-    // Supported chains
-    supportedChains: supportedChains,
-    // Default chain
+    supportedChains,
     defaultChain: bellecour,
-    // Login methods
     loginMethods: ['wallet'],
-    // Create embedded wallets for users who don't have a wallet
     embeddedWallets: {
       ethereum: {
         createOnLogin: 'users-without-wallets',
       },
     },
-    // Appearance
     appearance: {
-      theme: 'light',
-      accentColor: 'red' as `#${string}`,
+      theme: 'dark',
+      accentColor: '#eab308',
     },
-  },
+  } as PrivyClientConfig,
 };
 
 export const BLACKBOX_CHAIN_ID = 421614;
